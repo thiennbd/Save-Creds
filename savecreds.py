@@ -388,6 +388,7 @@ class CookieBlock(object):
         self.panel.add(right_panel, BorderLayout.EAST)
         
     def copy_cookie(self, event):
+        self.extender.select_block(self)
         text = self.txt_value.getText().strip()
         if text:
             try:
@@ -402,6 +403,7 @@ class CookieBlock(object):
         self.extender.update_select_all()
 
     def clear_cookie(self, event):
+        self.extender.select_block(self)
         self.txt_value.setText("")
 
     def delete_block(self, event):
