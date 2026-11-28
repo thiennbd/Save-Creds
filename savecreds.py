@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from burp import IBurpExtender
 from burp import IContextMenuFactory
+from burp import IHttpRequestResponse
 from burp import ITab
 from burp import IExtensionStateListener
 from javax.swing import (
@@ -9,6 +10,7 @@ from javax.swing import (
     DefaultListModel, JList, ListSelectionModel, Timer, JSplitPane
 )
 from java.awt import BorderLayout, FlowLayout, Toolkit, Color, Dimension, Cursor, Rectangle
+from java.net import URL
 import time
 from java.awt.event import MouseListener, MouseMotionListener, ComponentAdapter
 from java.awt.datatransfer import StringSelection
@@ -410,6 +412,27 @@ class CookieBlock(object):
         self.panel.revalidate()
         self.panel.repaint()
 
+class StorageEntry(IHttpRequestResponse):
+    _STORAGE_HOST = "savecreds.storage.local"
+    _STORAGE_PATH = "/data"
+
+    def __init__(self, request, response, http_service):
+        self._request = request
+        self._response = response
+        self._http_service = http_service
+
+    def getRequest(self): return self._request
+    def getResponse(self): return self._response
+    def getHttpService(self): return self._http_service
+    def setRequest(self, message): self._request = message
+    def setResponse(self, message): self._response = message
+    def setHttpService(self, http_service): self._http_service = http_service
+    def getHighlight(self): return None
+    def setHighlight(self, color): pass
+    def getComment(self): return None
+    def setComment(self, comment): pass
+
+
 class BurpExtender(IBurpExtender, IContextMenuFactory, ITab, IExtensionStateListener):
     
     def registerExtenderCallbacks(self, callbacks):
@@ -421,7 +444,6 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, ITab, IExtensionStateList
         
         # List to store CookieBlock instances
         self.blocks = []
-        self._proj_id = None
         self._save_timer = None
         self._loading = False
         self._nav_updating = False
@@ -445,19 +467,6 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, ITab, IExtensionStateList
     def extensionUnloaded(self):
         self.save_data()
 
-    def get_project_id(self):
-        for f in Frame.getFrames():
-            title = f.getTitle()
-            if f.isVisible() and "Burp Suite" in title:
-                if " - " in title:
-                    proj_name = title.split(" - ", 1)[-1].strip()
-                    if "Temporary Project" in proj_name:
-                        proj_name = "temporary"
-                    self._proj_id = proj_name
-                    return proj_name
-        # Burp window may be gone during unload/shutdown: reuse the last known id
-        return self._proj_id or "default"
-
     def schedule_save(self):
         if self._save_timer is not None:
             self._save_timer.stop()
@@ -468,8 +477,6 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, ITab, IExtensionStateList
     def save_data(self):
         if self._loading:
             return
-        proj_id = self.get_project_id()
-
         try:
             data = []
             for block in self.blocks:
@@ -478,18 +485,23 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, ITab, IExtensionStateList
                     "value": block.txt_value.getText()
                 })
             json_str = json.dumps(data)
-            self._callbacks.saveExtensionSetting("SaveCredsData_" + proj_id, json_str)
+            http_service = self._helpers.buildHttpService(StorageEntry._STORAGE_HOST, 443, True)
+            url = URL("https", StorageEntry._STORAGE_HOST, 443, StorageEntry._STORAGE_PATH)
+            request = self._helpers.buildHttpRequest(url)
+            response = self._helpers.stringToBytes(json_str)
+            self._callbacks.addToSiteMap(StorageEntry(request, response, http_service))
         except Exception as e:
             print("[-] Error saving data: " + str(e))
             
     def load_data(self):
-        proj_id = self.get_project_id()
-
         try:
-            json_str = self._callbacks.loadExtensionSetting("SaveCredsData_" + proj_id)
-            if not json_str and proj_id != "default":
-                json_str = self._callbacks.loadExtensionSetting("SaveCredsData_default")
-            data = json.loads(json_str) if json_str else []
+            prefix = "https://" + StorageEntry._STORAGE_HOST + StorageEntry._STORAGE_PATH
+            messages = self._callbacks.getSiteMap(prefix)
+            if messages and len(messages) > 0 and messages[0].getResponse() is not None:
+                json_str = self._helpers.bytesToString(messages[0].getResponse())
+                data = json.loads(json_str) if json_str else []
+            else:
+                data = []
         except Exception as e:
             print("[-] Error loading data: " + str(e))
             return
@@ -633,7 +645,7 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, ITab, IExtensionStateList
             
             if self.blocks:
                 # Add separator
-                menu_list.add(JMenuItem("------ Replace Existing ------"))
+                menu_list.add(JMenuItem("------ Update Value ------"))
                 menu_list.get(menu_list.size() - 1).setEnabled(False)
                 
                 for block in self.blocks:
@@ -641,7 +653,7 @@ class BurpExtender(IBurpExtender, IContextMenuFactory, ITab, IExtensionStateList
                     if not title:
                         title = "Untitled"
                     
-                    item = JMenuItem("Replace in: " + title, actionPerformed=lambda x, b=block: self.replace_selected_text(invocation, b))
+                    item = JMenuItem("Update: " + title, actionPerformed=lambda x, b=block: self.replace_selected_text(invocation, b))
                     menu_list.add(item)
                     
         # Add Creds (Insert) feature in editors

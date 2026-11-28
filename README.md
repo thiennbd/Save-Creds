@@ -95,7 +95,7 @@ Cookie: Authz=2
 
 ### Lưu trữ dữ liệu
 
-Dữ liệu được lưu trong phần cài đặt extension của Burp, riêng cho từng project. Extension lưu sau khoảng một giây kể từ mỗi thay đổi và lưu lại khi bị gỡ. Temporary Project giữ dữ liệu trong phiên hiện tại và bị xóa khi đóng project.
+Dữ liệu được lưu vào Site Map của Burp dưới một URL nội bộ (`savecreds.storage.local`), tức là dữ liệu gắn với project file (`.burp`) đang mở. Extension lưu sau khoảng một giây kể từ mỗi thay đổi và lưu lại khi bị gỡ. Mở lại cùng project sẽ khôi phục toàn bộ dữ liệu; tạo project mới hoặc dùng Temporary Project sẽ bắt đầu với danh sách trống.
 
 ---
 
@@ -186,4 +186,4 @@ Cookie: Authz=2
 
 ### Data Storage
 
-Data is stored with Burp's extension settings, separately for each project, and saved about one second after any change and again when the extension unloads. A Temporary Project keeps its data for the current session and is discarded when the project closes.
+Data is stored in Burp's Site Map under an internal URL (`savecreds.storage.local`), which means it travels with the project file (`.burp`). The extension saves about one second after any change and again when it unloads. Reopening the same project restores all data; creating a new project or using a Temporary Project starts with an empty list.
